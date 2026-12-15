@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createApplication,
   deleteApplication,
@@ -71,6 +71,13 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [drawerLocation, setDrawerLocation] = useState('');
+  // Guards async updates: while a PATCH is in flight, further drawer
+  // updates are dropped instead of racing (lost task toggles / stale
+  // responses resurrecting a superseded card).
+  const updateInFlightRef = useRef(false);
+  // Id of the application currently shown in the drawer, mirrored for
+  // async callbacks that must not use render-closure state.
+  const drawerAppIdRef = useRef(null);
   
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -105,48 +112,84 @@ export default function App() {
     }
   };
 
-  const handleUpdate = async (id, updates) => {
+  const handleUpdate = async (id, updates, holdsLock = false) => {
+  // While a PATCH is in flight, drop further drawer updates instead of
+  // racing them (lost task toggles / stale responses). Callers that
+  // already hold the lock (prepTasks handlers) pass holdsLock=true.
+  if (!holdsLock) {
+    if (updateInFlightRef.current) return;
+    updateInFlightRef.current = true;
+  }
   setError('');
   try {
     const res = await updateApplication(id, updates);
     const updatedDoc = res?.data || res;
-    if (selectedApp?._id === id && updatedDoc) {
-      setSelectedApp(updatedDoc);
+    if (updatedDoc) {
+      // Functional update: only touch the drawer if it still shows the
+      // record this update targeted (don't resurrect a superseded card).
+      setSelectedApp((prev) => (prev?._id === id ? updatedDoc : prev));
       if (typeof updatedDoc.location === 'string') {
-        setDrawerLocation(updatedDoc.location);
+        setDrawerLocation((prev) =>
+          drawerAppIdRef.current === id ? updatedDoc.location : prev
+        );
       }
     }
     await loadData();
   } catch (err) {
     setError(err.message);
+  } finally {
+    if (!holdsLock) updateInFlightRef.current = false;
   }
 };
 
 
+  // Returns true if it claimed the in-flight slot; the caller MUST
+  // release it in a finally block. Used for prepTasks updates, which
+  // read from the render closure (wholesale array replacement means a
+  // second toggle must wait for the first PATCH to land).
+  const claimTaskUpdate = () => {
+    if (updateInFlightRef.current) return false;
+    updateInFlightRef.current = true;
+    return true;
+  };
+
   const handleToggleTask = async (taskIndex) => {
-    if (!selectedApp) return;
-    const updatedTasks = selectedApp.prepTasks.map((task, idx) =>
-      idx === taskIndex ? { ...task, done: !task.done } : task
-    );
-    await handleUpdate(selectedApp._id, { prepTasks: updatedTasks });
+    if (!selectedApp || !claimTaskUpdate()) return;
+    try {
+      const updatedTasks = selectedApp.prepTasks.map((task, idx) =>
+        idx === taskIndex ? { ...task, done: !task.done } : task
+      );
+      await handleUpdate(selectedApp._id, { prepTasks: updatedTasks }, true);
+    } finally {
+      updateInFlightRef.current = false;
+    }
   };
 
   const handleAddTask = async (e) => {
     e.preventDefault();
-    if (!selectedApp || !newTaskText.trim()) return;
-    const updatedTasks = [
-      ...(selectedApp.prepTasks || []),
-      { label: newTaskText.trim(), done: false },
-    ];
-    setNewTaskText('');
-    await handleUpdate(selectedApp._id, { prepTasks: updatedTasks });
+    if (!selectedApp || !newTaskText.trim() || !claimTaskUpdate()) return;
+    try {
+      const updatedTasks = [
+        ...(selectedApp.prepTasks || []),
+        { label: newTaskText.trim(), done: false },
+      ];
+      setNewTaskText('');
+      await handleUpdate(selectedApp._id, { prepTasks: updatedTasks }, true);
+    } finally {
+      updateInFlightRef.current = false;
+    }
   };
 
   const handleDelete = async (id) => {
     setError('');
     try {
       await deleteApplication(id);
-      if (selectedApp?._id === id) setSelectedApp(null);
+      if (selectedApp?._id === id) {
+        setSelectedApp(null);
+        drawerAppIdRef.current = null;
+        setDrawerLocation('');
+        setNewTaskText('');
+      }
       await loadData();
     } catch (err) {
       setError(err.message);
@@ -168,6 +211,8 @@ export default function App() {
     const openDrawer = useCallback((app) => {
     setCopiedEmail(false);
     setDrawerLocation(app?.location || '');
+    setNewTaskText('');
+    drawerAppIdRef.current = app?._id || null;
     setSelectedApp(app);
   }, []);
 
@@ -180,7 +225,7 @@ export default function App() {
     <div className="dashboard">
       <nav className="topbar">
         <div>
-          <h1>Placement & Internship Command Center</h1>
+          <h1>PlacePilot: Placement & Internship Command Center</h1>
           <span className="subtitle">
             Pipeline tracking, interview readiness & smart follow-up radar
           </span>
@@ -259,10 +304,7 @@ export default function App() {
                           <article
                             key={item._id}
                             className={`kanban-card ${due ? 'card-due' : ''}`}
-                            onClick={() => {
-                              setCopiedEmail(false);
-                              setSelectedApp(item);
-                            }}
+                            onClick={() => openDrawer(item)}
                           >
                             <div className="card-top">
                               <strong>{item.company}</strong>
@@ -429,7 +471,7 @@ export default function App() {
       )}
 
       {selectedApp && (
-        <div className="modal-backdrop" onClick={() => setSelectedApp(null)}>
+        <div className="modal-backdrop" onClick={() => { setSelectedApp(null); drawerAppIdRef.current = null; setDrawerLocation(''); setNewTaskText(''); }}>
           <aside className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <div>
@@ -438,7 +480,7 @@ export default function App() {
                   {selectedApp.role}
                 </p>
               </div>
-              <button type="button" onClick={() => setSelectedApp(null)}>
+              <button type="button" onClick={() => { setSelectedApp(null); drawerAppIdRef.current = null; setDrawerLocation(''); setNewTaskText(''); }}>
                 ✕
               </button>
             </div>
@@ -455,7 +497,8 @@ export default function App() {
             />
 
             {typeof selectedApp.coordinates?.lat === 'number' &&
-            typeof selectedApp.coordinates?.lng === 'number' ? (
+            typeof selectedApp.coordinates?.lng === 'number' &&
+            drawerLocation === (selectedApp.location || '') ? (
                 <DrawerMiniMap
                 key={`map-${selectedApp._id}-${selectedApp.coordinates.lat}-${selectedApp.coordinates.lng}`}
                 lat={selectedApp.coordinates.lat}
@@ -467,7 +510,9 @@ export default function App() {
                 className="col-empty"
                 style={{ padding: '0.35rem 0', textAlign: 'left' }}
                 >
-                Type a city above (e.g., Bengaluru, Hyderabad, Pune) and click a dropdown result to pin this role's location.
+                {drawerLocation !== (selectedApp.location || '')
+                  ? 'Location text changed — pick a suggestion to update the pin.'
+                  : "Type a city above (e.g., Bengaluru, Hyderabad, Pune) and click a dropdown result to pin this role's location."}
                 </p>
             )}
             </div>
@@ -477,7 +522,8 @@ export default function App() {
                 📍 {selectedApp.location || 'Remote'}
               </span>
               {typeof selectedApp.coordinates?.lat === 'number' &&
-              typeof selectedApp.coordinates?.lng === 'number' ? (
+              typeof selectedApp.coordinates?.lng === 'number' &&
+              drawerLocation === (selectedApp.location || '') ? (
                 <a
                   href={`https://www.openstreetmap.org/?mlat=${selectedApp.coordinates.lat}&mlon=${selectedApp.coordinates.lng}#map=14/${selectedApp.coordinates.lat}/${selectedApp.coordinates.lng}`}
                   target="_blank"

@@ -76,4 +76,6 @@ const applicationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('Application', applicationSchema);
+const Application = mongoose.model('Application', applicationSchema);
+module.exports = Application;
+module.exports.STAGES = STAGES;

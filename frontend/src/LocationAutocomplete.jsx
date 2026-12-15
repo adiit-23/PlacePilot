@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export default function LocationAutocomplete({
   value,
@@ -8,6 +8,10 @@ export default function LocationAutocomplete({
 }) {
   const [suggestions, setSuggestions] = useState([]);
   const [open, setOpen] = useState(false);
+  // Label of the last picked place: picking sets the parent value to this
+  // short label, which would otherwise re-trigger the search effect and
+  // reopen the dropdown with suggestions for the just-picked text.
+  const lastPickedRef = useRef(null);
 
   useEffect(() => {
     const query = value?.trim();
@@ -15,27 +19,42 @@ export default function LocationAutocomplete({
       setSuggestions([]);
       return;
     }
+    if (query === lastPickedRef.current) {
+      setSuggestions([]);
+      setOpen(false);
+      return;
+    }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
           `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(
             query
-          )}`
+          )}`,
+          { signal: controller.signal }
         );
         const data = await res.json();
+        // Ignore stale responses: only apply if this query is still current.
+        if (value?.trim() !== query) return;
         setSuggestions(Array.isArray(data) ? data : []);
         setOpen(true);
-      } catch {
+      } catch (err) {
+        // AbortError = superseded request; don't clear newer suggestions.
+        if (err?.name === 'AbortError') return;
         setSuggestions([]);
       }
     }, 400);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [value]);
 
   const handlePick = (item) => {
     const shortLabel = item.display_name.split(',').slice(0, 2).join(',').trim();
+    lastPickedRef.current = shortLabel;
     onSelectPlace?.({
       location: shortLabel,
       coordinates: {
