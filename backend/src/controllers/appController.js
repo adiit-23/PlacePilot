@@ -52,7 +52,29 @@ exports.getStats = async (req, res, next) => {
 // POST /api/applications
 exports.createApplication = async (req, res, next) => {
   try {
-    const application = await Application.create(req.body);
+    const {
+  company,
+  role,
+  status,
+  compensation,
+  location,
+  coordinates,
+  initialFollowUpDate,
+  followUpDate,
+  notes,
+} = req.body;
+
+const application = await Application.create({
+  company,
+  role,
+  status,
+  compensation,
+  location,
+  coordinates,
+  initialFollowUpDate,
+  followUpDate,
+  notes,
+});
     res.status(201).json({ data: application });
   } catch (err) {
     next(err);
@@ -62,21 +84,42 @@ exports.createApplication = async (req, res, next) => {
 // PATCH /api/applications/:id
 exports.updateApplication = async (req, res, next) => {
   try {
-    const application = await Application.findByIdAndUpdate(
+    const allowedFields = [
+      'company',
+      'role',
+      'status',
+      'compensation',
+      'location',
+      'coordinates',
+      'initialFollowUpDate',
+      'followUpDate',
+      'prepTasks',
+      'notes',
+    ];
+
+    const updates = {};
+    for (const key of allowedFields) {
+      if (req.body[key] !== undefined) {
+        updates[key] = req.body[key];
+      }
+    }
+
+    const updated = await Application.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      updates,
       { new: true, runValidators: true }
     );
 
-    if (!application) {
+    if (!updated) {
       return res.status(404).json({ error: 'Application not found' });
     }
 
-    res.status(200).json({ data: application });
+    res.status(200).json({ data: updated });
   } catch (err) {
     next(err);
   }
 };
+
 
 // DELETE /api/applications/:id
 exports.deleteApplication = async (req, res, next) => {

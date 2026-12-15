@@ -2,6 +2,21 @@ const mongoose = require('mongoose');
 
 const STAGES = ['Applied', 'OA', 'Interview', 'Offer', 'Rejected'];
 
+const prepTaskSchema = new mongoose.Schema(
+  {
+    label: { type: String, required: true, trim: true },
+    done: { type: Boolean, default: false },
+  },
+  { _id: true }
+);
+
+const DEFAULT_PREP_TASKS = [
+  { label: 'Tailor resume to job description', done: false },
+  { label: 'Research company products & tech stack', done: false },
+  { label: 'Review core DSA & system design patterns', done: false },
+  { label: 'Prepare STAR behavioral examples', done: false },
+];
+
 const applicationSchema = new mongoose.Schema(
   {
     company: {
@@ -34,9 +49,17 @@ const applicationSchema = new mongoose.Schema(
       trim: true,
       default: 'Remote',
     },
-    appliedDate: {
+    initialFollowUpDate: {
       type: Date,
       default: Date.now,
+    },
+    followUpDate: {
+      type: Date,
+      default: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // +7 days default
+    },
+    prepTasks: {
+      type: [prepTaskSchema],
+      default: () => DEFAULT_PREP_TASKS,
     },
     notes: {
       type: String,
@@ -44,6 +67,11 @@ const applicationSchema = new mongoose.Schema(
       maxlength: [500, 'Notes cannot exceed 500 characters'],
       default: '',
     },
+    coordinates: {
+        lat: { type: Number, default: null },
+        lng: { type: Number, default: null },
+    },
+
   },
   { timestamps: true }
 );
