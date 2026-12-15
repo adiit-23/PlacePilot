@@ -129,20 +129,20 @@ Runs the Jest + Supertest suite (`backend/tests/app.test.js`) against an isolate
 ## Screenshots & Demonstration
 
 ### 1. Kanban Pipeline & Live KPI Banner
-![PlacePilot Kanban Board](./assets/Screenshot 2026-12-15 Image 1)
+![PlacePilot Kanban Board](./assets/Screenshot%2026-12-15%Image%1)
 *5-stage Kanban pipeline (`Applied`, `OA`, `Interview`, `Offer`, `Rejected`) with real-time conversion metrics, prep readiness bars, and IST follow-up due badges.*
 
 ### 2. Slide-Over Detail Drawer, Leaflet Office Map & Prep Checklist
-![Slide-Over Drawer with Leaflet Map and Checklist](./assets/Screenshot 2026-12-15 Image 2)
+![Slide-Over Drawer with Leaflet Map and Checklist](./assets/Screenshot%2026-12-15%Image%2)
 *Interactive OpenStreetMap/Leaflet office pin, per-application interview readiness checklist, IST initial/next follow-up date pickers, and one-click follow-up email template.*
 
 ### 3. Table View & IST Follow-Up Radar
-![Table View and Follow-Up Radar](./assets/Screenshot 2026-12-15 Image 3)
-(./assets/Screenshot 2026-12-15 Image 4)
+![Follow-Up Radar](./assets/Screenshot%2026-12-15%Image%3)
+![Table View](./assets/Screenshot%2026-12-15%Image%4)
 *Side-by-side comparison of initial and upcoming IST (`Asia/Kolkata`) follow-up dates with quick stage transitions and Follow-Up Radar filtering.*
 
 ### 4. CodeZero (`frigga.code0`) AI Agent Workflow in VS Code
-![CodeZero Planning and Tasks Panel](./assets/Screenshot 2026-12-15 Image 5)
+![CodeZero Planning and Tasks Panel](./assets/Screenshot%2026-12-15%Image%5)
 *Structured feature planning, security review, and automated task execution inside VS Code using CodeZero.*
 
 ---
